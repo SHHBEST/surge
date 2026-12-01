@@ -19,7 +19,7 @@ jobs:
         run: python3 Rule/Overseas-Collections/sync.py
       - name: Publish both snapshots together when changed
         run: |
-          git add -- Rule/Overseas-Collections/dist/stream.list Rule/Overseas-Collections/dist/global.list
+          git add -- Rule/Overseas-Collections/dist/stream.list Rule/Overseas-Collections/dist/global.list Rule/Overseas-Collections/dist/ai.list Rule/Overseas-Collections/sources/ai.conf
           if git diff --cached --quiet; then
             echo 'No upstream changes.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
