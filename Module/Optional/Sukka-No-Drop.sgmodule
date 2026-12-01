@@ -1,0 +1,8 @@
+#!name=Sukka No-Drop（跟随上游）
+#!desc=直接订阅 Sukka 的 Reject No Drop 规则，主要涉及 PCDN，也包含 googlevideo.com UDP；不需要 MITM。关闭即可回退。
+#!category=网络优化
+#!homepage=https://github.com/SukkaW/Surge
+#!system=mac
+
+[Rule]
+RULE-SET,https://ruleset.skk.moe/List/non_ip/reject-no-drop.conf,REJECT-NO-DROP,extended-matching,update-interval=86400

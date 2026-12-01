@@ -1,0 +1,8 @@
+#!name=GitHub API 独立分流
+#!desc=让 api.github.com 不被宽泛的 AI 规则集先命中；如果需要 GitHub Copilot 跟 AI 走同一出口，先不要启用。
+#!category=分流
+#!arguments=policy:Github
+#!arguments-desc=填写当前配置已有的策略组名；默认 Github。
+
+[Rule]
+DOMAIN,api.github.com,{{{policy}}}

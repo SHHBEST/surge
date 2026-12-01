@@ -1,0 +1,12 @@
+#!name=Apple 服务漏分补丁
+#!desc=将 iCloud、CloudKit 和几个 App Store 域名交给 Apple 策略组；不改推送或 icloud-content.com，不需要 MITM。
+#!category=分流
+#!arguments=policy:Apple
+#!arguments-desc=填写当前配置已有的策略组名；默认 Apple。使用已内置这些规则的副本时无需重复启用。
+
+[Rule]
+DOMAIN-SUFFIX,icloud.com,{{{policy}}}
+DOMAIN-SUFFIX,apple-cloudkit.com,{{{policy}}}
+DOMAIN,apps.apple.com,{{{policy}}}
+DOMAIN,itunes.apple.com,{{{policy}}}
+DOMAIN,gs.apple.com,{{{policy}}}
