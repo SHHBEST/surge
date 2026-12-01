@@ -32,6 +32,16 @@ DOMAIN-SUFFIX,v0.dev
 DOMAIN-SUFFIX,v0.app
 DOMAIN-SUFFIX,manus.im
 DOMAIN-SUFFIX,you.com
+DOMAIN-SUFFIX,lmarena.ai
+DOMAIN-SUFFIX,arena.ai
+DOMAIN-SUFFIX,chat.lmsys.org
+DOMAIN-SUFFIX,recraft.ai
+DOMAIN-SUFFIX,pika.art
+DOMAIN-SUFFIX,lumalabs.ai
+DOMAIN-SUFFIX,firefly.adobe.com
+DOMAIN-SUFFIX,ideogram.ai
+DOMAIN-SUFFIX,leonardo.ai
+DOMAIN-SUFFIX,notebooklm.google.com
 DOMAIN-SUFFIX,g.ai
 DOMAIN-SUFFIX,x.ai
 DOMAIN-SUFFIX,ai.com
@@ -74,7 +84,6 @@ DOMAIN-SUFFIX,aistudio.google.com
 DOMAIN-SUFFIX,generativeai.google
 DOMAIN,aicode.googleapis.com
 DOMAIN-SUFFIX,makersuite.google.com
-DOMAIN-SUFFIX,notebooklm.google.com
 DOMAIN,antigravity-unleash.goog
 DOMAIN-SUFFIX,geller-pa.googleapis.com
 DOMAIN,gateway.ai.cloudflare.com

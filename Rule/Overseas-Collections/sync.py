@@ -4,6 +4,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from games import build_games
+
 
 ROOT = Path(__file__).resolve().parent
 BASE = 'https://ruleset.skk.moe/List/non_ip'
@@ -24,11 +26,12 @@ def matches(host, rules):
                or (kind == 'DOMAIN-KEYWORD' and value in host) for kind, value in rules)
 
 
-def verify_routing(stream, global_rules, ai):
+def verify_routing(stream, global_rules, ai, games):
     order = (
         ('Apple/DIRECT', [('DOMAIN-SUFFIX', domain) for domain in APPLE_DIRECT]),
         ('Github/日本', [('DOMAIN', 'api.github.com')]),
         ('OpenAI/日本', ai),
+        ('Steam', games),
         ('国际媒体', stream),
         ('Gobal', global_rules),
     )
@@ -52,6 +55,14 @@ def verify_routing(stream, global_rules, ai):
         'api.mistral.ai': 'OpenAI/日本',
         'huggingface.co': 'OpenAI/日本',
         'copilot.microsoft.com': 'OpenAI/日本',
+        'www.cursor.com': 'OpenAI/日本',
+        'www.midjourney.com': 'OpenAI/日本',
+        'store.steampowered.com': 'Steam',
+        'connect.ubisoft.com': 'Steam',
+        'www.battle.net': 'Steam',
+        'www.gog.com': 'Steam',
+        'socialclub.rockstargames.com': 'Steam',
+        'www.cdprojektred.com': 'Steam',
         'www.microsoft.com': 'NEXT',
         'chat.deepseek.com': 'NEXT',
         'routing-regression.invalid': 'NEXT',
@@ -109,7 +120,7 @@ def build_ai(upstream):
     return rules
 
 
-def sync(cache):
+def sync(cache, game_cache=None):
     candidates = []
     parsed = {}
     with tempfile.TemporaryDirectory() as directory:
@@ -129,13 +140,16 @@ def sync(cache):
                     raise ValueError(f'{name}: change in size needs review ({before} → {count})')
             candidates.append((destination, data, count))
     ai = build_ai(parsed['ai'])
-    verify_routing(parsed['stream'], parsed['global'], ai)
+    games = build_games(game_cache, DOMAIN, matches)
+    verify_routing(parsed['stream'], parsed['global'], ai, games)
     ai_lines = ['# Surge: overseas AI domains (2026-12-02 edition)',
                 '# Generated from SukkaW/Surge and custom-ai.list; do not edit.',
                 '# Source: https://ruleset.skk.moe/List/non_ip/ai.conf',
                 '# AGPL-3.0; see ../LICENSE and ../sources/ai.conf.',
                 *[f'{kind},{value}' for kind, value in ai]]
     candidates.append((ROOT / 'dist/ai.list', ('\n'.join(ai_lines) + '\n').encode(), len(ai)))
+    games_data = ('\n'.join(f'{kind},{value}' for kind, value in games) + '\n').encode()
+    candidates.append((ROOT / 'dist/games.list', games_data, len(games)))
     for destination, data, count in candidates:
         destination.parent.mkdir(parents=True, exist_ok=True)
         updated = not destination.exists() or destination.read_bytes() != data
@@ -149,4 +163,6 @@ def sync(cache):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--cache', type=Path, help='Use local upstream snapshots for verification')
-    sync(parser.parse_args().cache)
+    parser.add_argument('--game-cache', type=Path, help='Use local game source snapshots for verification')
+    args = parser.parse_args()
+    sync(args.cache, args.game_cache)
