@@ -1,0 +1,62 @@
+{
+  "YouTube": {
+    "domains": 179,
+    "sha256": "42274e143447066e26e1ebbf21ae03ce6efb40827f41e2775a84fb16d390713d"
+  },
+  "Disney": {
+    "domains": 172,
+    "sha256": "d0cfd6aee89d9d3075aef9dfadd98a2a3c6a2dba487f5091c801d1bcd70e9884"
+  },
+  "Twitch": {
+    "domains": 8,
+    "sha256": "5f1e5ba766fcef3196ea6f03e05c1859af7d1122338beaceaea2919b6c82f7a8"
+  },
+  "TikTok": {
+    "domains": 32,
+    "sha256": "e61af08425f87c1bc81216364c0f8fffbfc0a9924aab89f133151f1ea56de6c2"
+  },
+  "Netflix": {
+    "domains": 33,
+    "sha256": "aa03f015949e8f6f981d90a7d8b1acf7e88472ee48601632bd964b0bb740f8aa"
+  },
+  "Spotify": {
+    "domains": 26,
+    "sha256": "33bd52e8f23cda9374876259621c8fba21554035e20fa55daffbfcaee2109079"
+  },
+  "Telegram": {
+    "domains": 24,
+    "sha256": "3b375bee8b2ff16d6c955804a5a3638e6e8fdfcc58d209506a928bdd4cc9891a"
+  },
+  "Twitter": {
+    "domains": 26,
+    "sha256": "64c836f2431ca0d4728cc545bb74280ee50c886e346040012e6cdd2f3eee3f97"
+  },
+  "Facebook": {
+    "domains": 544,
+    "sha256": "747563c96825bbd5f868be955543b0ca1979064e7b094f8aab08aafbce577c36"
+  },
+  "Instagram": {
+    "domains": 3,
+    "sha256": "65f28f9253b0dbb2a81485c788537896a0817766685e7bd91b2f90ec7aa19548"
+  },
+  "Discord": {
+    "domains": 29,
+    "sha256": "3d18c8fe716de06891ba3d6c34dba254cb65138a10f79e1a1a0628b5237ecb2c"
+  },
+  "Reddit": {
+    "domains": 8,
+    "sha256": "8437bd0bbf3214170f6601f3a9b34d45a7684c9e9f8d7554b608142be8a2e80b"
+  },
+  "Google": {
+    "domains": 685,
+    "sha256": "4b08fd3ef47e2668d2a4bb79777773e2408394fdda60ac36014e1a4d3456ba6f"
+  },
+  "GitHub": {
+    "domains": 30,
+    "sha256": "ced8ab0ecda5775d04ec8ee6a57b282181108565331a6a1d85e9a26fee25d79b"
+  },
+  "OpenAI": {
+    "domains": 31,
+    "sha256": "6f4047cdbf6953cf5d9b38c4ccd6da7bc6f1acb91b7a87134f25d5b8f5d2408b"
+  }
+}

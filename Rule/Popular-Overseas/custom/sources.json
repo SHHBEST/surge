@@ -1,0 +1,17 @@
+{
+  "YouTube": [120, "youtube.com"],
+  "Disney": [100, "disneyplus.com"],
+  "Twitch": [5, "twitch.tv"],
+  "TikTok": [20, "tiktok.com"],
+  "Netflix": [25, "netflix.com"],
+  "Spotify": [20, "spotify.com"],
+  "Telegram": [15, "telegram.org"],
+  "Twitter": [15, "twitter.com"],
+  "Facebook": [350, "facebook.com"],
+  "Instagram": [2, "instagram.com"],
+  "Discord": [20, "discord.com"],
+  "Reddit": [5, "reddit.com"],
+  "Google": [450, "google.com"],
+  "GitHub": [20, "github.com"],
+  "OpenAI": [20, "chatgpt.com"]
+}
