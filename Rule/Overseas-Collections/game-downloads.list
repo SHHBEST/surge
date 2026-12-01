@@ -1,4 +1,4 @@
-# Reviewed game-delivery domains; keep this section ahead of games.list.
+# Reviewed Steam delivery domains; keep this section ahead of games.list.
 # Sukka source: https://ruleset.skk.moe/List/domainset/download.conf
 DOMAIN-SUFFIX,steamcontent.com
 DOMAIN-SUFFIX,content.steampowered.com
@@ -11,19 +11,3 @@ DOMAIN,steam.apac.qtlglb.com
 DOMAIN,steam.eca.qtlglb.com
 DOMAIN,steam.naeu.qtlglb.com
 DOMAIN,steam.ru.qtlglb.com
-DOMAIN,steamdeck-images.steamos.cloud
-DOMAIN,steamdeck-packages.steamos.cloud
-DOMAIN-SUFFIX,dl.playstation.net
-DOMAIN-SUFFIX,cdn.nintendo.net
-DOMAIN-SUFFIX,hac.lp1.d4c.nintendo.net
-DOMAIN-SUFFIX,hac.p01.d4c.nintendo.net
-DOMAIN-SUFFIX,wup.shop.nintendo.net
-DOMAIN-SUFFIX,wup.eshop.nintendo.net
-DOMAIN-SUFFIX,cdn.ubi.com
-DOMAIN-SUFFIX,cdn.blizzard.com
-DOMAIN,dist.blizzard.com
-DOMAIN,level3.blizzard.com
-DOMAIN,blizzard.gcdn.cloudn.co.kr
-DOMAIN,gog-cdn-fastly.gog.com
-DOMAIN,gog-cdn-fastly-cp77.gog.com
-DOMAIN,gamedownloads-rockstargames-com.akamaized.net

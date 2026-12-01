@@ -23,4 +23,4 @@ RULE-SET,https://raw.githubusercontent.com/SHHBEST/surge/main/Rule/Overseas-Coll
 
 `dist/games.list` 由 [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) 的平台表与 `custom-games.list` 生成，许可证见 `LICENSE-v2fly`。包含 Steam/Valve、PlayStation、Nintendo、Ubisoft、Blizzard/Battle.net、GOG、Rockstar、CD Projekt Red 与常用补充平台；只导出主机名，不导入上游标记的国区下载、广告或遥测项，也不纳入通用共享 CDN 的整个后缀。建议单行指向既有 `Steam` 组；这不是对所有联机 IP、UDP 或主机连接的覆盖保证。
 
-`game-downloads.list` 从 [Sukka 大文件下载规则](https://ruleset.skk.moe/List/domainset/download.conf) 选取 Steam、PlayStation、Nintendo、Ubisoft、Battle.net、GOG 和 Rockstar 的下载条目，另补 Steam 国区 CDN 与 [Switch / Switch 2 内容分发后缀](https://github.com/uklans/cache-domains/blob/master/nintendo.txt)。副本将清单内置于 `[Rule]`，置于海外游戏规则之前：已知下载走 `DIRECT`，商店等其他平台域名仍走 `Steam`。直连项不依赖在线订阅，工作流会检查下载与商店域名的匹配优先级。
+`game-downloads.list` 只包含 [Sukka 大文件下载规则](https://ruleset.skk.moe/List/domainset/download.conf) 中已知的 Steam 内容下载 CDN 和 Steam 国区内容 CDN。副本将清单内置于 `[Rule]`，置于海外游戏规则之前：经 Steam 下载的游戏走 `DIRECT`，Steam 商店及其他游戏平台仍由原有规则处理。没有为 PS5、Switch 或其他发行商单独设置下载直连。直连项不依赖在线订阅，工作流会检查这些域名的匹配优先级。
