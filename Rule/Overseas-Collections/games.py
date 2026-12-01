@@ -17,6 +17,18 @@ ALLOWED_SHARED_SUFFIXES = {'playstation'}
 SHARED_DOMAINS = {'amazonaws.com', 'akamaihd.net', 'akamaized.net', 'cloudfront.net', 'azureedge.net', 'myqcloud.com'}
 
 
+def load_downloads(path, domain_pattern):
+    rules = []
+    for line in path.read_text().splitlines():
+        if not line or line.startswith('#'):
+            continue
+        kind, _, host = line.partition(',')
+        if kind not in {'DOMAIN', 'DOMAIN-SUFFIX'} or not domain_pattern.fullmatch(host) or '.' not in host or host in SHARED_DOMAINS:
+            raise ValueError(f'Unexpected game-download rule: {line}')
+        rules.append((kind, host))
+    return rules
+
+
 def parse_source(data, domain_pattern):
     rules = []
     for line in data.decode('utf-8').splitlines():

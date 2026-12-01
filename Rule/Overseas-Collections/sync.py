@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from games import build_games
+from games import build_games, load_downloads
 
 
 ROOT = Path(__file__).resolve().parent
@@ -26,9 +26,10 @@ def matches(host, rules):
                or (kind == 'DOMAIN-KEYWORD' and value in host) for kind, value in rules)
 
 
-def verify_routing(stream, global_rules, ai, games):
+def verify_routing(stream, global_rules, ai, games, downloads):
     order = (
         ('Apple/DIRECT', [('DOMAIN-SUFFIX', domain) for domain in APPLE_DIRECT]),
+        ('DIRECT', downloads),
         ('Github/日本', [('DOMAIN', 'api.github.com')]),
         ('OpenAI/日本', ai),
         ('Steam', games),
@@ -58,6 +59,20 @@ def verify_routing(stream, global_rules, ai, games):
         'www.cursor.com': 'OpenAI/日本',
         'www.midjourney.com': 'OpenAI/日本',
         'store.steampowered.com': 'Steam',
+        'store.playstation.com': 'Steam',
+        'www.nintendo.com': 'Steam',
+        'cache1-fra1.steamcontent.com': 'DIRECT',
+        'cdn-ali.content.steamchina.com': 'DIRECT',
+        'steampipe.akamaized.net': 'DIRECT',
+        'gs2.ww.prod.dl.playstation.net': 'DIRECT',
+        'a.cdn.nintendo.net': 'DIRECT',
+        'atum.hac.lp1.d4c.nintendo.net': 'DIRECT',
+        'atum.hac.p01.d4c.nintendo.net': 'DIRECT',
+        'bugyo.hac.lp1.eshop.nintendo.net': 'Steam',
+        'ccs.wup.eshop.nintendo.net': 'DIRECT',
+        'dist.blizzard.com': 'DIRECT',
+        'gog-cdn-fastly.gog.com': 'DIRECT',
+        'gamedownloads-rockstargames-com.akamaized.net': 'DIRECT',
         'connect.ubisoft.com': 'Steam',
         'www.battle.net': 'Steam',
         'www.gog.com': 'Steam',
@@ -141,7 +156,8 @@ def sync(cache, game_cache=None):
             candidates.append((destination, data, count))
     ai = build_ai(parsed['ai'])
     games = build_games(game_cache, DOMAIN, matches)
-    verify_routing(parsed['stream'], parsed['global'], ai, games)
+    downloads = load_downloads(ROOT / 'game-downloads.list', DOMAIN)
+    verify_routing(parsed['stream'], parsed['global'], ai, games, downloads)
     ai_lines = ['# Surge: overseas AI domains (2026-12-02 edition)',
                 '# Generated from SukkaW/Surge and custom-ai.list; do not edit.',
                 '# Source: https://ruleset.skk.moe/List/non_ip/ai.conf',
