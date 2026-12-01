@@ -14,6 +14,37 @@ SOURCES = {
 DOMAIN = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*', re.I | re.ASCII)
 KEYWORD = re.compile(r'[a-z0-9._-]+', re.I | re.ASCII)
 OTHER = re.compile(r'[^,\x00-\x1f\x7f]{1,400}')
+APPLE_DIRECT = ('apple.com', 'icloud.com', 'icloud.com.cn', 'icloud-content.com', 'apple-cloudkit.com')
+
+
+def matches(host, rules):
+    return any((kind == 'DOMAIN' and host == value)
+               or (kind == 'DOMAIN-SUFFIX' and (host == value or host.endswith('.' + value)))
+               or (kind == 'DOMAIN-KEYWORD' and value in host) for kind, value in rules)
+
+
+def verify_routing(stream, global_rules):
+    order = (
+        ('DIRECT', [('DOMAIN-SUFFIX', domain) for domain in APPLE_DIRECT]),
+        ('国际媒体', stream),
+        ('Gobal', global_rules),
+    )
+    cases = {
+        'www.youtube.com': '国际媒体',
+        'www.disneyplus.com': '国际媒体',
+        'www.instagram.com': 'Gobal',
+        'www.reddit.com': 'Gobal',
+        'x.com': 'Gobal',
+        'www.icloud.com': 'DIRECT',
+        'api.apple-cloudkit.com': 'DIRECT',
+        'hls.itunes.apple.com': 'DIRECT',
+        'routing-regression.invalid': 'NEXT',
+    }
+    for host, expected in cases.items():
+        actual = next((policy for policy, rules in order if matches(host, rules)), 'NEXT')
+        if actual != expected:
+            raise ValueError(f'Routing regression: {host}: expected {expected}, got {actual}')
+        print(f'Routing check: {host} → {actual}')
 
 
 def verify(name, data):
@@ -36,14 +67,14 @@ def verify(name, data):
     if not minimum <= len(rules) <= 8000 or int(count_header[1]) != len(rules):
         raise ValueError(f'{name}: invalid rule count ({len(rules)})')
     for host in required:
-        if not any((kind == 'DOMAIN' and host == value) or (kind == 'DOMAIN-SUFFIX' and (host == value or host.endswith('.' + value)))
-                   or (kind == 'DOMAIN-KEYWORD' and value in host) for kind, value in rules):
+        if not matches(host, rules):
             raise ValueError(f'{name}: lost coverage for {host}')
-    return len(rules)
+    return rules
 
 
 def sync(cache):
     candidates = []
+    parsed = {}
     with tempfile.TemporaryDirectory() as directory:
         for name in SOURCES:
             temp = Path(directory) / f'{name}.conf'
@@ -52,13 +83,15 @@ def sync(cache):
                                 '--connect-timeout', '10', '--max-time', '30', '--max-filesize', '1000000',
                                 '-o', str(temp), f'{BASE}/{name}.conf'], check=True)
             data = (cache / temp.name if cache else temp).read_bytes()
-            count = verify(name, data)
+            parsed[name] = verify(name, data)
+            count = len(parsed[name])
             destination = ROOT / 'dist' / f'{name}.list'
             if destination.exists():
-                before = verify(name, destination.read_bytes())
+                before = len(verify(name, destination.read_bytes()))
                 if not 0.65 * before <= count <= 1.60 * before:
                     raise ValueError(f'{name}: change in size needs review ({before} → {count})')
             candidates.append((destination, data, count))
+    verify_routing(parsed['stream'], parsed['global'])
     for destination, data, count in candidates:
         destination.parent.mkdir(parents=True, exist_ok=True)
         updated = not destination.exists() or destination.read_bytes() != data
