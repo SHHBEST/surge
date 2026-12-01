@@ -10,6 +10,7 @@ BASE = 'https://ruleset.skk.moe/List/non_ip'
 SOURCES = {
     'stream': ('Stream Services: All', 230, ('youtube.com', 'disneyplus.com', 'twitch.tv', 'tiktok.com', 'spotify.com', 'netflix.com')),
     'global': ('General Global Services', 950, ('x.com', 'reddit.com', 'instagram.com', 'facebook.com', 'discord.com', 'github.com')),
+    'ai': ('AIGC Domains', 40, ('chatgpt.com', 'claude.ai', 'gemini.google.com', 'perplexity.ai', 'grok.com')),
 }
 DOMAIN = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*', re.I | re.ASCII)
 KEYWORD = re.compile(r'[a-z0-9._-]+', re.I | re.ASCII)
@@ -23,9 +24,11 @@ def matches(host, rules):
                or (kind == 'DOMAIN-KEYWORD' and value in host) for kind, value in rules)
 
 
-def verify_routing(stream, global_rules):
+def verify_routing(stream, global_rules, ai):
     order = (
-        ('DIRECT', [('DOMAIN-SUFFIX', domain) for domain in APPLE_DIRECT]),
+        ('Apple/DIRECT', [('DOMAIN-SUFFIX', domain) for domain in APPLE_DIRECT]),
+        ('Github/日本', [('DOMAIN', 'api.github.com')]),
+        ('OpenAI/日本', ai),
         ('国际媒体', stream),
         ('Gobal', global_rules),
     )
@@ -35,9 +38,22 @@ def verify_routing(stream, global_rules):
         'www.instagram.com': 'Gobal',
         'www.reddit.com': 'Gobal',
         'x.com': 'Gobal',
-        'www.icloud.com': 'DIRECT',
-        'api.apple-cloudkit.com': 'DIRECT',
-        'hls.itunes.apple.com': 'DIRECT',
+        'www.icloud.com': 'Apple/DIRECT',
+        'api.apple-cloudkit.com': 'Apple/DIRECT',
+        'hls.itunes.apple.com': 'Apple/DIRECT',
+        'courier.push.apple.com': 'Apple/DIRECT',
+        'api.github.com': 'Github/日本',
+        'chatgpt.com': 'OpenAI/日本',
+        'api.openai.com': 'OpenAI/日本',
+        'claude.ai': 'OpenAI/日本',
+        'gemini.google.com': 'OpenAI/日本',
+        'grok.com': 'OpenAI/日本',
+        'www.perplexity.ai': 'OpenAI/日本',
+        'api.mistral.ai': 'OpenAI/日本',
+        'huggingface.co': 'OpenAI/日本',
+        'copilot.microsoft.com': 'OpenAI/日本',
+        'www.microsoft.com': 'NEXT',
+        'chat.deepseek.com': 'NEXT',
         'routing-regression.invalid': 'NEXT',
     }
     for host, expected in cases.items():
@@ -60,6 +76,10 @@ def verify(name, data):
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         kind, _, value = line.strip().partition(',')
+        if name == 'ai' and kind == 'URL-REGEX' and value and ',' not in value:
+            re.compile(value)
+            rules.append((kind, value))
+            continue
         pattern = DOMAIN if kind in {'DOMAIN', 'DOMAIN-SUFFIX'} else KEYWORD if kind == 'DOMAIN-KEYWORD' else OTHER
         if kind not in {'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'USER-AGENT', 'PROCESS-NAME'} or not pattern.fullmatch(value):
             raise ValueError(f'{name}:{number}: rule is not a supported Surge entry')
@@ -69,6 +89,23 @@ def verify(name, data):
     for host in required:
         if not matches(host, rules):
             raise ValueError(f'{name}: lost coverage for {host}')
+    return rules
+
+
+def build_ai(upstream):
+    custom = []
+    for line in (ROOT / 'custom-ai.list').read_text().splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        kind, _, value = line.partition(',')
+        if kind not in {'DOMAIN', 'DOMAIN-SUFFIX'} or not DOMAIN.fullmatch(value) or '.' not in value:
+            raise ValueError(f'Invalid custom AI rule: {line}')
+        custom.append((kind, value.lower()))
+    rules = list(dict.fromkeys((kind, value) for kind, value in custom + upstream
+                              if kind in {'DOMAIN', 'DOMAIN-SUFFIX'} and value not in {
+                                  'api.github.com', '7h15.rul353t.1s.m4d3.by.sukk4w.skk.moe'}))
+    if not 65 <= len(rules) <= 2000:
+        raise ValueError(f'AI: unexpected output count ({len(rules)})')
     return rules
 
 
@@ -85,13 +122,20 @@ def sync(cache):
             data = (cache / temp.name if cache else temp).read_bytes()
             parsed[name] = verify(name, data)
             count = len(parsed[name])
-            destination = ROOT / 'dist' / f'{name}.list'
+            destination = ROOT / ('sources/ai.conf' if name == 'ai' else f'dist/{name}.list')
             if destination.exists():
                 before = len(verify(name, destination.read_bytes()))
                 if not 0.65 * before <= count <= 1.60 * before:
                     raise ValueError(f'{name}: change in size needs review ({before} → {count})')
             candidates.append((destination, data, count))
-    verify_routing(parsed['stream'], parsed['global'])
+    ai = build_ai(parsed['ai'])
+    verify_routing(parsed['stream'], parsed['global'], ai)
+    ai_lines = ['# Surge: overseas AI domains (2026-12-02 edition)',
+                '# Generated from SukkaW/Surge and custom-ai.list; do not edit.',
+                '# Source: https://ruleset.skk.moe/List/non_ip/ai.conf',
+                '# AGPL-3.0; see ../LICENSE and ../sources/ai.conf.',
+                *[f'{kind},{value}' for kind, value in ai]]
+    candidates.append((ROOT / 'dist/ai.list', ('\n'.join(ai_lines) + '\n').encode(), len(ai)))
     for destination, data, count in candidates:
         destination.parent.mkdir(parents=True, exist_ok=True)
         updated = not destination.exists() or destination.read_bytes() != data

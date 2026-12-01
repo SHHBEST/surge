@@ -11,6 +11,10 @@ RULE-SET,https://raw.githubusercontent.com/SHHBEST/surge/main/Rule/Overseas-Coll
 
 不要把这两条追加在旧版同类规则之后：需要替换旧版两条大表，其余策略组和规则保持原样。`Gobal` 是现有配置中策略组的实际拼写。
 
-工作流每天北京时间 04:37 拉取，也支持手动运行。校验来源标记、完整性、规则类型、变化幅度及代表域名；两份都通过才提交。失败不推送，客户端继续使用上一版。上游保留有意的关键词、区域后缀及部分客户端识别条目，具体服务例外应放在本列表之前。
+工作流每天北京时间 04:37 拉取，也支持手动运行。校验来源标记、完整性、规则类型、变化幅度及代表域名；三张表都通过才提交。失败不推送，客户端继续使用上一版。媒体与海外通用表保留上游有意的关键词、区域后缀及部分客户端识别条目，具体服务例外应放在两张大表之前。
 
-发布前还会按 `Apple 直连 → 国际媒体 → Gobal → 后续规则` 模拟域名匹配：例如 YouTube、Disney+ 保留在国际媒体，Instagram、Reddit、X 保留在 Gobal；iCloud、CloudKit 和会命中流媒体表的 `hls.itunes.apple.com` 优先直连。未知域名应继续交给后续规则。这些测试只覆盖两张表之间及 Apple 直连的域名优先级，不会上传或模拟个人主配置、设备匹配、DNS 或代理可用性。
+## 海外 AI
+
+`dist/ai.list` 由 [Sukka AIGC](https://ruleset.skk.moe/List/non_ip/ai.conf) 的原始快照与 `custom-ai.list` 生成。只提取精确域名和后缀，并保留 `api.github.com` 给 GitHub 规则；不使用共享 IP、通用 `google.com` / `microsoft.com` 或宽泛关键词。覆盖 ChatGPT、Claude、Gemini、Grok、Perplexity、Copilot、Cursor、Windsurf、Mistral、Hugging Face 等；不能保证所有 AI 网站及其共享登录或 CDN 域名均被覆盖。建议放在 Google、Microsoft、海外通用之前。
+
+发布前模拟 `Apple 直连 → GitHub API → 海外 AI → 国际媒体 → Gobal → 后续规则`。覆盖常用应用、重叠域名和未知域名。模拟不上传个人配置，也不测设备匹配、真实 DNS 或节点可用性。
