@@ -51,10 +51,31 @@ def domains(name):
     return hosts
 
 
+def spotify_rules(pattern):
+    rules = set(suffixes(['spotifynewsroom.jp', 'spotify-com.akamaized.net']))
+    for row in entries(fetch(f'{UPSTREAM}/spotify')):
+        fields = row.split('#')[0].split()
+        if len(fields) != 1:
+            continue
+        host = fields[0].removeprefix('full:')
+        if not pattern.fullmatch(host) or '.' not in host or host in SHARED:
+            raise ValueError(f'Invalid Spotify entry {host}')
+        if 'spotify' in host or host in ('pscdn.co', 'scdn.co', 'spoti.fi'):
+            rules.add(('DOMAIN' if fields[0].startswith('full:') else 'DOMAIN-SUFFIX', host))
+    if len(rules) < 20 or ('DOMAIN-SUFFIX', 'spotify.com') not in rules:
+        raise ValueError('Incomplete Spotify coverage')
+    return sorted(rules) + [('DOMAIN-KEYWORD', '-spotify-com'), ('USER-AGENT', '*Spotify*')]
+
+
 def service_rules(pattern):
     google = {host for host in domains('google') if re.fullmatch(r'google(?:\.(?:co|com))?\.[a-z]{2,}|google[a-z]+\.(?:net|org|com)|gvt\d+\.com', host)}
     google.update('1e100.net 2mdn.net app-measurement.net c.gle g.co ggpht.com goo.gl googleapis.cn googleapis.com gmail.com gstatic.cn gstatic.com xn--ngstr-lra8j.com googleusercontent.com googlevideo.com'.split())
+    youtube = domains('youtube')
+    google.update(host for host in youtube if re.fullmatch(
+        r'youtube(?:\.(?:co|com))?\.[a-z]{2,}|youtube[a-z-]+\.com|youtubego\.(?:co\.)?(?:id|in)|youtubego\.com\.br|ggpht\.cn', host))
+    google.update('youtube.com youtube-nocookie.com youtu.be yt.be ytimg.com withyoutube.com'.split())
     microsoft = {host for host in domains('microsoft') if re.fullmatch(r'microsoft[a-z0-9-]*\.[a-z]{2,}', host)}
+    microsoft.update(['bing.net', 'msn.cn'])
     source = fetch(f'{SUKKA}/non_ip/microsoft.conf')
     counted(source, '# Size: ')
     if '# License: AGPL 3.0' not in source or not source.rstrip().endswith('################## EOF ##################'):
@@ -66,7 +87,8 @@ def service_rules(pattern):
             raise ValueError(f'Unsafe service suffix {host}')
     if len(google) < 100 or len(microsoft) < 60:
         raise ValueError('Service coverage unexpectedly small')
-    return suffixes(google), suffixes(microsoft)
+    agents = ['com.google.ios.youtube*', 'YouTube*', 'com.google.ios.youtubemusic*', 'YouTubeMusic*']
+    return suffixes(google) + [('USER-AGENT', agent) for agent in agents], suffixes(microsoft)
 
 
 def download_rules(pattern):
@@ -118,23 +140,27 @@ def public_rules(url):
     return rules
 
 
-def routing_order(stream, global_rules, ai, games, downloads, google, microsoft):
+def routing_order(stream, global_rules, ai, games, downloads, google, microsoft, spotify):
+    speed = counted(fetch(f'{SUKKA}/domainset/speedtest.conf'), '# Size: ')
+    speed_rules = [('DOMAIN-SUFFIX' if row.startswith('.') else 'DOMAIN', row.lstrip('.')) for row in speed]
     return [
         ('Apple/DIRECT', public_rules(APPLE)),
         ('DIRECT', downloads),
         ('Gobal', suffixes(['duckduckgo.com', 'duck.com'])),
-        ('1Password', public_rules(f'{RAW}/SHHBEST/surge/main/Rule/1Password.list')),
+        ('1Password', host_rules((ROOT.parent / '1Password.list').read_text())),
         ('Github/日本', [('DOMAIN', 'api.github.com')]),
         ('OpenAI/日本', ai),
-        ('Github/日本', suffixes('github.com githubusercontent.com githubassets.com github.io github.dev github.blog githubapp.com githubstatus.com ghcr.io git.io dependabot.com github.community githubpreview.dev'.split())),
+        ('Github/日本', suffixes('github.com githubusercontent.com githubassets.com github.io github.dev github.blog github.media githubapp.com githubstatus.com ghcr.io git.io dependabot.com github.community githubpreview.dev'.split())),
         ('Steam', games),
+        ('Pikpak', suffixes('mypikpak.com mypikpak.net pikpak.com pikpak.net pikpak.me pikpak.io pikpakdrive.com'.split())),
+        ('SpeedTest', speed_rules),
         ('PayPal', public_rules(f'{RABBIT}/PayPal.list')),
-        ('DIRECT', public_rules(f'{RABBIT}/ChinaMedia.list')),
-        ('Netflix', public_rules(f'{RABBIT}/Netflix.list')),
-        ('Spotify', public_rules(f'{RABBIT}/Spotify.list')),
+        ('Netflix', suffixes(['netflix.ca', 'nflxsearch.net', 'netflix.com.edgesuite.net']) + public_rules(f'{RABBIT}/Netflix.list')),
+        ('Spotify', spotify),
         ('Telegram', public_rules(f'{SUKKA}/non_ip/telegram.conf')),
-        ('国际媒体', suffixes(['youtu.be', 'yt.be', 'ytimg.com']) + stream),
-        ('Google', google), ('Microsoft', microsoft), ('Gobal', global_rules),
+        ('Google', google), ('Microsoft', microsoft),
+        ('DIRECT', public_rules(f'{RABBIT}/ChinaMedia.list')),
+        ('国际媒体', stream), ('Gobal', global_rules),
     ]
 
 

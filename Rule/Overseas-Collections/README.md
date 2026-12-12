@@ -2,12 +2,12 @@
 
 ## 规则顺序与维护
 
-每天由 GitHub Actions 下载并校验，计划时间为北京时间 04:37，实际启动可能延迟。工作流摘要列出各表新增、删除及代表域名首条命中情况。手动运行可在修改清单后立即同步。脚本仅在本仓库的 Actions 环境将四个新增输出加入现有发布步骤，所有变更一次提交。
+每天由 GitHub Actions 下载并校验，计划时间为北京时间 04:37，实际启动可能延迟。工作流摘要列出各表新增、删除及代表域名首条命中情况。手动运行可在修改清单后立即同步。脚本仅在本仓库的 Actions 环境将生成文件加入发布步骤，所有变更一次提交。
 
 1. Apple 聚合优先。`dist/steam-download.list` 走 DIRECT，先于游戏，客户端保留核心下载域名作为本地备用。`game-downloads.list` 为人工审核的基础项，另根据 [Sukka 下载表](https://ruleset.skk.moe/List/domainset/download.conf) 与 [v2fly Steam](https://github.com/v2fly/domain-list-community/blob/master/data/steam) 筛选具体下载主机。
-2. DuckDuckGo、1Password、GitHub API、AI、GitHub、游戏与专用应用优先于通用规则。Netflix、Spotify 和 Telegram 域名先于国际媒体。YouTube 短链和缩略图与国际媒体同组。
-3. 国际媒体之后依次使用 `dist/google.list`、`dist/microsoft.list` 和 `dist/global.list`。从 [v2fly](https://github.com/v2fly/domain-list-community/tree/master/data) 选取 Google 和 Microsoft 服务域名，结合 [Sukka Microsoft](https://ruleset.skk.moe/List/non_ip/microsoft.conf) 与必要补充，排除整段共享 CDN 和宽泛关键词。具体筛选逻辑见 `services.py`，许可见 `LICENSE` 与 `LICENSE-v2fly`。
-4. `services.py` 的 `routing_order` 只模拟公开域名顺序，使用实际发布的 Apple、1Password 及专用应用规则。`sync.py` 检查首条匹配策略。不读取私人配置，不模拟 IP、应用进程、模块、通配符、DNS 或实际出口。
+2. DuckDuckGo、1Password、GitHub API、AI、GitHub、游戏及其他专用应用优先于通用规则。Gemini、Copilot 进 AI，`fast.com` 进测速。Netflix、Spotify、Telegram 在 Google 和 Microsoft 之前。
+3. Google 包含 YouTube、YouTube Music、视频、短链和缩略图。`dist/spotify.list` 与 `dist/google.list` 包含域名和应用标识。来源为 [v2fly](https://github.com/v2fly/domain-list-community/tree/master/data) 及手动补充。`dist/microsoft.list` 使用 v2fly 与 [Sukka Microsoft](https://ruleset.skk.moe/List/non_ip/microsoft.conf)，排除整段共享 CDN。专用组之后再依次匹配国内媒体、国际媒体和 Gobal。具体筛选逻辑见 `services.py`，许可见 `LICENSE` 与 `LICENSE-v2fly`。
+4. `services.py` 的 `routing_order` 只模拟公开域名顺序，使用已发布的 Apple、本仓库的 1Password 及专用应用规则。`sync.py` 检查首条匹配策略。不读取私人配置，不模拟 IP、应用进程、模块、通配符、DNS 或实际出口。
 
 ## 可选轻量广告表
 

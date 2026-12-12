@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from games import build_games
-from services import download_rules, entries, light_ads, report, routing_order, service_rules
+from services import download_rules, entries, light_ads, report, routing_order, service_rules, spotify_rules
 
 
 ROOT = Path(__file__).resolve().parent
@@ -29,10 +29,39 @@ def matches(host, rules):
 
 def verify_routing(order):
     cases = {
-        'www.youtube.com': '国际媒体',
-        'youtubei.googleapis.com': '国际媒体',
-        'i.ytimg.com': '国际媒体',
-        'rr1.googlevideo.com': '国际媒体',
+        'www.youtube.com': 'Google',
+        'music.youtube.com': 'Google',
+        'm.youtube.com': 'Google',
+        'youtu.be': 'Google',
+        'yt.be': 'Google',
+        'www.youtube-nocookie.com': 'Google',
+        'youtubei.googleapis.com': 'Google',
+        'youtube.googleapis.com': 'Google',
+        'youtubeembeddedplayer.googleapis.com': 'Google',
+        'i.ytimg.com': 'Google',
+        'yt3.ggpht.com': 'Google',
+        'yt3.googleusercontent.com': 'Google',
+        'rr1.googlevideo.com': 'Google',
+        'youtube.co.jp': 'Google',
+        'www.youtubekids.com': 'Google',
+        'www.bing.net': 'Microsoft',
+        'www.msn.cn': 'Microsoft',
+        'fast.com': 'SpeedTest',
+        'github.media': 'Github/日本',
+        'api.githubcopilot.com': 'OpenAI/日本',
+        'pikpak.me': 'Pikpak',
+        'mypikpak.com': 'Pikpak',
+        '1passwordservices.com': '1Password',
+        'files.1passwordusercontent.com': '1Password',
+        'www.netflix.ca': 'Netflix',
+        'api.nflxsearch.net': 'Netflix',
+        'spotify.link': 'Spotify',
+        'spotify.design': 'Spotify',
+        'spotify-com.akamaized.net': 'Spotify',
+        'audio-ak-spotify-com.akamaized.net': 'Spotify',
+        'www.twitch.tv': '国际媒体',
+        'www.xbox.com': 'Steam',
+        'generativelanguage.googleapis.com': 'OpenAI/日本',
         'netflix.com.edgesuite.net': 'Netflix',
         'www.netflix.com': 'Netflix',
         'open.spotify.com': 'Spotify',
@@ -180,9 +209,10 @@ def sync(cache, game_cache=None):
     games = build_games(game_cache, DOMAIN, matches)
     downloads = download_rules(DOMAIN)
     google, microsoft = service_rules(DOMAIN)
-    order = routing_order(parsed['stream'], parsed['global'], ai, games, downloads, google, microsoft)
+    spotify = spotify_rules(DOMAIN)
+    order = routing_order(parsed['stream'], parsed['global'], ai, games, downloads, google, microsoft, spotify)
     verify_routing(order)
-    outputs = {'steam-download': downloads, 'google': google, 'microsoft': microsoft}
+    outputs = {'steam-download': downloads, 'google': google, 'microsoft': microsoft, 'spotify': spotify}
     try:
         outputs['ads-light'] = light_ads(DOMAIN)
     except (ValueError, subprocess.SubprocessError) as error:
@@ -205,7 +235,17 @@ def sync(cache, game_cache=None):
     for destination, data, count in candidates:
         before = set(entries(destination.read_text())) if destination.exists() else set()
         after = set(entries(data.decode()))
-        if not after or (before and not 0.70 * len(before) <= len(after) <= 1.45 * len(before)):
+        if destination.name == 'google.list':
+            regional = {line for line in after if re.fullmatch(r'DOMAIN-SUFFIX,youtube(?:\.(?:co|com))?\.[a-z]{2,}', line)}
+            if not 100 <= len(regional) <= 250:
+                raise ValueError('Unexpected YouTube region count')
+            if before and 'DOMAIN-SUFFIX,youtube.com' not in before:
+                before_size = len(before | regional)
+            else:
+                before_size = len(before)
+        else:
+            before_size = len(before)
+        if not after or (before and not 0.70 * before_size <= len(after) <= 1.45 * before_size):
             raise ValueError(f'{destination.name}: unexpected size change')
         report(f'`{destination.name}` 共 {count} 条，新增 {len(after - before)} 条，移除 {len(before - after)} 条。')
     for destination, data, count in candidates:
