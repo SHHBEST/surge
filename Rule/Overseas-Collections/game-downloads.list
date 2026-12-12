@@ -11,3 +11,10 @@ DOMAIN,steam.apac.qtlglb.com
 DOMAIN,steam.eca.qtlglb.com
 DOMAIN,steam.naeu.qtlglb.com
 DOMAIN,steam.ru.qtlglb.com
+# 已核对的下载边缘节点和国内 Steam 更新服务
+DOMAIN,edge.steam-dns.top.comcast.net
+DOMAIN,client-update.queniuqe.com
+DOMAIN,dl.steam.clngaa.com
+DOMAIN,st.dl.bscstorage.net
+DOMAIN,st.dl.eccdnx.com
+DOMAIN,st.dl.pinyuncloud.com

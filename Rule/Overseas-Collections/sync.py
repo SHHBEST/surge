@@ -1,10 +1,12 @@
 import argparse
+import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
-from games import build_games, load_downloads
+from games import build_games
+from services import download_rules, entries, light_ads, report, routing_order, service_rules
 
 
 ROOT = Path(__file__).resolve().parent
@@ -17,7 +19,6 @@ SOURCES = {
 DOMAIN = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*', re.I | re.ASCII)
 KEYWORD = re.compile(r'[a-z0-9._-]+', re.I | re.ASCII)
 OTHER = re.compile(r'[^,\x00-\x1f\x7f]{1,400}')
-APPLE_DIRECT = ('apple.com', 'icloud.com', 'icloud.com.cn', 'icloud-content.com', 'apple-cloudkit.com')
 
 
 def matches(host, rules):
@@ -26,18 +27,35 @@ def matches(host, rules):
                or (kind == 'DOMAIN-KEYWORD' and value in host) for kind, value in rules)
 
 
-def verify_routing(stream, global_rules, ai, games, downloads):
-    order = (
-        ('Apple/DIRECT', [('DOMAIN-SUFFIX', domain) for domain in APPLE_DIRECT]),
-        ('DIRECT', downloads),
-        ('Github/日本', [('DOMAIN', 'api.github.com')]),
-        ('OpenAI/日本', ai),
-        ('Steam', games),
-        ('国际媒体', stream),
-        ('Gobal', global_rules),
-    )
+def verify_routing(order):
     cases = {
         'www.youtube.com': '国际媒体',
+        'youtubei.googleapis.com': '国际媒体',
+        'i.ytimg.com': '国际媒体',
+        'rr1.googlevideo.com': '国际媒体',
+        'netflix.com.edgesuite.net': 'Netflix',
+        'www.netflix.com': 'Netflix',
+        'open.spotify.com': 'Spotify',
+        'accounts.google.com': 'Google',
+        'login.microsoftonline.com': 'Microsoft',
+        'my.1password.com': '1Password',
+        'duckduckgo.com': 'Gobal',
+        'www.bilibili.com': 'DIRECT',
+        't.me': 'Telegram',
+        'www.paypal.com': 'PayPal',
+        'raw.githubusercontent.com': 'Github/日本',
+        '38-courier.push.apple.com': 'Apple/DIRECT',
+        'appldnld.apple.com.edgesuite.net': 'Apple/DIRECT',
+        'applemusic.com': 'Apple/DIRECT',
+        'cdn.apple-livephotoskit.com': 'Apple/DIRECT',
+        'app-site-association.networking.apple': 'Apple/DIRECT',
+        'token.safebrowsing.apple': 'Apple/DIRECT',
+        'edge.steam-dns.top.comcast.net': 'DIRECT',
+        'dl.steam.clngaa.com': 'DIRECT',
+        'client-update.queniuqe.com': 'DIRECT',
+        'st.dl.bscstorage.net': 'DIRECT',
+        'st.dl.eccdnx.com': 'DIRECT',
+        'st.dl.pinyuncloud.com': 'DIRECT',
         'www.disneyplus.com': '国际媒体',
         'www.instagram.com': 'Gobal',
         'www.reddit.com': 'Gobal',
@@ -78,15 +96,19 @@ def verify_routing(stream, global_rules, ai, games, downloads):
         'www.gog.com': 'Steam',
         'socialclub.rockstargames.com': 'Steam',
         'www.cdprojektred.com': 'Steam',
-        'www.microsoft.com': 'NEXT',
+        'www.microsoft.com': 'Microsoft',
         'chat.deepseek.com': 'NEXT',
         'routing-regression.invalid': 'NEXT',
     }
+    overlaps = 0
     for host, expected in cases.items():
-        actual = next((policy for policy, rules in order if matches(host, rules)), 'NEXT')
+        policies = [policy for policy, rules in order if matches(host, rules)]
+        actual = policies[0] if policies else 'NEXT'
+        overlaps += len(set(policies)) > 1
         if actual != expected:
             raise ValueError(f'Routing regression: {host}: expected {expected}, got {actual}')
-        print(f'Routing check: {host} → {actual}')
+        print(f'Routing check: {host} → {actual} (also {policies[1:]})')
+    report(f'通过 {len(cases)} 项公开域名检查，其中 {overlaps} 项命中多个策略，已核对首条命中。')
 
 
 def verify(name, data):
@@ -156,8 +178,22 @@ def sync(cache, game_cache=None):
             candidates.append((destination, data, count))
     ai = build_ai(parsed['ai'])
     games = build_games(game_cache, DOMAIN, matches)
-    downloads = load_downloads(ROOT / 'game-downloads.list', DOMAIN)
-    verify_routing(parsed['stream'], parsed['global'], ai, games, downloads)
+    downloads = download_rules(DOMAIN)
+    google, microsoft = service_rules(DOMAIN)
+    order = routing_order(parsed['stream'], parsed['global'], ai, games, downloads, google, microsoft)
+    verify_routing(order)
+    outputs = {'steam-download': downloads, 'google': google, 'microsoft': microsoft}
+    try:
+        outputs['ads-light'] = light_ads(DOMAIN)
+    except (ValueError, subprocess.SubprocessError) as error:
+        if not (ROOT / 'dist/ads-light.list').exists():
+            raise
+        report(f'::warning::可选广告表保留上一版，上游检查未通过 {error}')
+    for name, rows in outputs.items():
+        header = ('# AWAvenue Only.Ads filtered exact hosts, GPL-3.0. See ../LICENSE-AWAvenue and ../services.py.\n'
+                  if name == 'ads-light' else '# SukkaW/Surge and v2fly/domain-list-community. See ../README.md and ../services.py.\n')
+        data = header + ''.join(f'{kind},{host}\n' for kind, host in rows)
+        candidates.append((ROOT / f'dist/{name}.list', data.encode(), len(rows)))
     ai_lines = ['# Surge: overseas AI domains (2026-12-02 edition)',
                 '# Generated from SukkaW/Surge and custom-ai.list; do not edit.',
                 '# Source: https://ruleset.skk.moe/List/non_ip/ai.conf',
@@ -167,6 +203,12 @@ def sync(cache, game_cache=None):
     games_data = ('\n'.join(f'{kind},{value}' for kind, value in games) + '\n').encode()
     candidates.append((ROOT / 'dist/games.list', games_data, len(games)))
     for destination, data, count in candidates:
+        before = set(entries(destination.read_text())) if destination.exists() else set()
+        after = set(entries(data.decode()))
+        if not after or (before and not 0.70 * len(before) <= len(after) <= 1.45 * len(before)):
+            raise ValueError(f'{destination.name}: unexpected size change')
+        report(f'`{destination.name}` 共 {count} 条，新增 {len(after - before)} 条，移除 {len(before - after)} 条。')
+    for destination, data, count in candidates:
         destination.parent.mkdir(parents=True, exist_ok=True)
         updated = not destination.exists() or destination.read_bytes() != data
         if updated:
@@ -174,6 +216,8 @@ def sync(cache, game_cache=None):
             temp.write_bytes(data)
             temp.replace(destination)
         print(f'{destination.name}: {count} rules; {"changed" if updated else "unchanged"}')
+    if os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('GITHUB_REPOSITORY') == 'SHHBEST/surge':
+        subprocess.run(['git', 'add', '--', *[str(ROOT / f'dist/{name}.list') for name in outputs]], check=True)
 
 
 if __name__ == '__main__':

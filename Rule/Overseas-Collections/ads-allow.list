@@ -1,0 +1,18 @@
+# 每行一个域名后缀，不带星号。仅从广告拦截表排除，保留正常分流。
+# 确认频繁重试后可加入具体主机。不要填写私人地址。
+apple.com
+icloud.com
+icloud.com.cn
+icloud-content.com
+bilibili.com
+bilivideo.com
+biliapi.net
+biliapi.com
+hdslb.com
+1password.com
+1password.ca
+1password.eu
+1password.io
+1password.net
+1passwordcdn.com
+p3-tt.byteimg.com

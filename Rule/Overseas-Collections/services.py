@@ -1,0 +1,145 @@
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from games import UPSTREAM, load_downloads
+
+ROOT = Path(__file__).resolve().parent
+RAW = 'https://raw.githubusercontent.com'
+SUKKA = 'https://ruleset.skk.moe/List'
+RABBIT = f'{RAW}/Rabbit-Spec/Surge/Master/Rules'
+ADS = f'{RAW}/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET-Only.Ads.list'
+APPLE = f'{RAW}/SHHBEST/apple-rules/main/dist/apple.list'
+SHARED = {'azureedge.net', 'edgesuite.net', 'akadns.net', 'cloudapp.net', 'trafficmanager.net',
+          'uservoice.com', 'akamaized.net', 'akamaihd.net', 'cloudfront.net', 'amazonaws.com'}
+
+
+def fetch(url):
+    return subprocess.check_output(['curl', '-fsS', '--proto', '=https', '--retry', '2', '--connect-timeout', '10',
+                                    '--max-time', '25', '--max-filesize', '1000000', url]).decode('utf-8')
+
+
+def entries(text):
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith(('#', '//'))]
+
+
+def counted(text, marker):
+    rows = entries(text)
+    if f'{marker}{len(rows)}' not in text.splitlines() or not rows:
+        raise ValueError(f'Incomplete upstream list ({marker})')
+    return rows
+
+
+def host_rules(text):
+    return [tuple(line.split(',')) for line in entries(text)
+            if line.startswith(('DOMAIN,', 'DOMAIN-SUFFIX,', 'DOMAIN-KEYWORD,')) and line.count(',') == 1]
+
+
+def suffixes(hosts):
+    return [('DOMAIN-SUFFIX', host) for host in sorted(set(hosts))]
+
+
+def domains(name):
+    hosts = set()
+    for row in entries(fetch(f'{UPSTREAM}/{name}')):
+        fields = row.split('#')[0].split()
+        if fields and fields[1:] in ([], ['@cn']):
+            hosts.add(fields[0].lower())
+    if name + '.com' not in hosts or len(hosts) < 100:
+        raise ValueError(f'Incomplete v2fly source {name}')
+    return hosts
+
+
+def service_rules(pattern):
+    google = {host for host in domains('google') if re.fullmatch(r'google(?:\.(?:co|com))?\.[a-z]{2,}|google[a-z]+\.(?:net|org|com)|gvt\d+\.com', host)}
+    google.update('1e100.net 2mdn.net app-measurement.net c.gle g.co ggpht.com goo.gl googleapis.cn googleapis.com gmail.com gstatic.cn gstatic.com xn--ngstr-lra8j.com googleusercontent.com googlevideo.com'.split())
+    microsoft = {host for host in domains('microsoft') if re.fullmatch(r'microsoft[a-z0-9-]*\.[a-z]{2,}', host)}
+    source = fetch(f'{SUKKA}/non_ip/microsoft.conf')
+    counted(source, '# Size: ')
+    if '# License: AGPL 3.0' not in source or not source.rstrip().endswith('################## EOF ##################'):
+        raise ValueError('Invalid Microsoft source')
+    microsoft.update(host for kind, host in host_rules(source) if kind == 'DOMAIN-SUFFIX' and host not in SHARED)
+    microsoft.update('microsoft.com microsoftonline.com microsoftonline.cn 1drv.com 1drv.ms hotmail.com office.com onedrive.live.com onedrive.com outlook.com bingapis.com onenote.com onenote.net azureiotcentral.com'.split())
+    for host in google | microsoft:
+        if not pattern.fullmatch(host) or '.' not in host or host in SHARED:
+            raise ValueError(f'Unsafe service suffix {host}')
+    if len(google) < 100 or len(microsoft) < 60:
+        raise ValueError('Service coverage unexpectedly small')
+    return suffixes(google), suffixes(microsoft)
+
+
+def download_rules(pattern):
+    reviewed = load_downloads(ROOT / 'game-downloads.list', pattern)
+    source = fetch(f'{SUKKA}/domainset/download.conf')
+    delivery = counted(source, '# Size: ')
+    steam = {line.split()[0].removeprefix('full:') for line in entries(fetch(f'{UPSTREAM}/steam'))}
+    if '.steamcontent.com' not in delivery or 'steamcontent.com' not in steam or 'client-update.queniuqe.com' not in steam:
+        raise ValueError('Steam download coverage lost upstream')
+    selected = set(reviewed)
+    for host in delivery:
+        if re.fullmatch(r'steampipe(?:-[a-z0-9-]+)?\.akamaized\.net|steam\.[a-z0-9-]+\.qtlglb\.com', host):
+            selected.add(('DOMAIN', host))
+    for host in steam:
+        if re.fullmatch(r'(?:st\.dl|dl\.steam|client-update)\.[a-z0-9-]+\.(?:com|net|cn)', host):
+            selected.add(('DOMAIN', host))
+    return sorted(selected)
+
+
+def light_ads(pattern):
+    allowed = entries((ROOT / 'ads-allow.list').read_text())
+    if any('.' not in host or not pattern.fullmatch(host) for host in allowed):
+        raise ValueError('Invalid ad exemption')
+    source = fetch(ADS)
+    rows = counted(source, '#Total lines: ')
+    if '(Only.Ads)' not in source or not 300 <= len(rows) <= 3000:
+        raise ValueError('Unexpected AWAvenue source')
+    result = set()
+    for line in rows:
+        if not line.startswith('DOMAIN,'):
+            continue
+        host = line.split(',', 1)[1].lower()
+        if not pattern.fullmatch(host) or '.' not in host:
+            raise ValueError('Invalid ad domain')
+        if any(host == suffix or host.endswith('.' + suffix) for suffix in allowed):
+            continue
+        if re.search(r'(^|[.-])(auth|oauth|login|pay|payment|captcha|verify|push|passport|account)([.-]|$)', host):
+            continue
+        result.add(('DOMAIN', host))
+    if not 250 <= len(result) <= 2000:
+        raise ValueError('Unexpected number of exact ad hosts')
+    return sorted(result)
+
+
+def public_rules(url):
+    rules = host_rules(fetch(url))
+    if not rules:
+        raise ValueError(f'No domain rules from {url}')
+    return rules
+
+
+def routing_order(stream, global_rules, ai, games, downloads, google, microsoft):
+    return [
+        ('Apple/DIRECT', public_rules(APPLE)),
+        ('DIRECT', downloads),
+        ('Gobal', suffixes(['duckduckgo.com', 'duck.com'])),
+        ('1Password', public_rules(f'{RAW}/SHHBEST/surge/main/Rule/1Password.list')),
+        ('Github/日本', [('DOMAIN', 'api.github.com')]),
+        ('OpenAI/日本', ai),
+        ('Github/日本', suffixes('github.com githubusercontent.com githubassets.com github.io github.dev github.blog githubapp.com githubstatus.com ghcr.io git.io dependabot.com github.community githubpreview.dev'.split())),
+        ('Steam', games),
+        ('PayPal', public_rules(f'{RABBIT}/PayPal.list')),
+        ('DIRECT', public_rules(f'{RABBIT}/ChinaMedia.list')),
+        ('Netflix', public_rules(f'{RABBIT}/Netflix.list')),
+        ('Spotify', public_rules(f'{RABBIT}/Spotify.list')),
+        ('Telegram', public_rules(f'{SUKKA}/non_ip/telegram.conf')),
+        ('国际媒体', suffixes(['youtu.be', 'yt.be', 'ytimg.com']) + stream),
+        ('Google', google), ('Microsoft', microsoft), ('Gobal', global_rules),
+    ]
+
+
+def report(message):
+    print(message)
+    if os.getenv('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+            summary.write(message + '\n\n')

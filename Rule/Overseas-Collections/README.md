@@ -1,4 +1,19 @@
-# Surge 海外双规则集
+# Surge 海外服务分流
+
+## 规则顺序与维护
+
+每天由 GitHub Actions 下载并校验，计划时间为北京时间 04:37，实际启动可能延迟。工作流摘要列出各表新增、删除及代表域名首条命中情况。手动运行可在修改清单后立即同步。脚本仅在本仓库的 Actions 环境将四个新增输出加入现有发布步骤，所有变更一次提交。
+
+1. Apple 聚合优先。`dist/steam-download.list` 走 DIRECT，先于游戏，客户端保留核心下载域名作为本地备用。`game-downloads.list` 为人工审核的基础项，另根据 [Sukka 下载表](https://ruleset.skk.moe/List/domainset/download.conf) 与 [v2fly Steam](https://github.com/v2fly/domain-list-community/blob/master/data/steam) 筛选具体下载主机。
+2. DuckDuckGo、1Password、GitHub API、AI、GitHub、游戏与专用应用优先于通用规则。Netflix、Spotify 和 Telegram 域名先于国际媒体。YouTube 短链和缩略图与国际媒体同组。
+3. 国际媒体之后依次使用 `dist/google.list`、`dist/microsoft.list` 和 `dist/global.list`。从 [v2fly](https://github.com/v2fly/domain-list-community/tree/master/data) 选取 Google 和 Microsoft 服务域名，结合 [Sukka Microsoft](https://ruleset.skk.moe/List/non_ip/microsoft.conf) 与必要补充，排除整段共享 CDN 和宽泛关键词。具体筛选逻辑见 `services.py`，许可见 `LICENSE` 与 `LICENSE-v2fly`。
+4. `services.py` 的 `routing_order` 只模拟公开域名顺序，使用实际发布的 Apple、1Password 及专用应用规则。`sync.py` 检查首条匹配策略。不读取私人配置，不模拟 IP、应用进程、模块、通配符、DNS 或实际出口。
+
+## 可选轻量广告表
+
+`dist/ads-light.list` 由 [秋风 Only.Ads](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 修改生成，只保留精确域名，去掉 IP、关键词和后缀规则，排除已知例外与部分登录支付主机。修改源代码见 `services.py`，该表单独沿用 [GPL-3.0](LICENSE-AWAvenue)。默认不启用。编辑 `ads-allow.list` 可排除已确认重试的主机并让其继续正常分流。上游下载或解析异常时，如已有旧版则保留并告警。
+
+## 国际媒体和海外通用
 
 采用仍有更新的 [SukkaW/Surge](https://github.com/SukkaW/Surge)；原样镜像 [stream](https://ruleset.skk.moe/List/non_ip/stream.conf) 和 [global](https://ruleset.skk.moe/List/non_ip/global.conf)，不合并。规则版权、来源与许可证见保留的文件头及 [AGPL-3.0](LICENSE)；对应源代码及构建脚本位于 [上游仓库](https://github.com/SukkaW/Surge)。两张表都是非 IP 类型。
 
@@ -23,4 +38,4 @@ RULE-SET,https://raw.githubusercontent.com/SHHBEST/surge/main/Rule/Overseas-Coll
 
 `dist/games.list` 由 [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) 的平台表与 `custom-games.list` 生成，许可证见 `LICENSE-v2fly`。包含 Steam/Valve、PlayStation、Nintendo、Ubisoft、Blizzard/Battle.net、GOG、Rockstar、CD Projekt Red 与常用补充平台；只导出主机名，不导入上游标记的国区下载、广告或遥测项，也不纳入通用共享 CDN 的整个后缀。建议单行指向既有 `Steam` 组；这不是对所有联机 IP、UDP 或主机连接的覆盖保证。
 
-`game-downloads.list` 只包含 [Sukka 大文件下载规则](https://ruleset.skk.moe/List/domainset/download.conf) 中已知的 Steam 内容下载 CDN 和 Steam 国区内容 CDN。副本将清单内置于 `[Rule]`，置于海外游戏规则之前：经 Steam 下载的游戏走 `DIRECT`，Steam 商店及其他游戏平台仍由原有规则处理。没有为 PS5、Switch 或其他发行商单独设置下载直连。直连项不依赖在线订阅，工作流会检查这些域名的匹配优先级。
+Steam 下载单独直连。商店、PS5、Switch 和其他发行商仍按游戏策略选择。
