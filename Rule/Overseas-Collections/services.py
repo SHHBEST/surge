@@ -40,6 +40,49 @@ def suffixes(hosts):
     return [('DOMAIN-SUFFIX', host) for host in sorted(set(hosts))]
 
 
+def ai_sources(pattern):
+    filters = {
+        'google-deepmind': (
+            r'(?:antigravity(?:-unleash)?|gemini|jules|labs|flow|opal|notebook(?:lm)?|aistudio|makersuite|bard|deepmind|generativeai)\.google(?:\.com)?|'
+            r'antigravity-unleash\.goog|antigravity\.static\.usercontent\.goog|gemini\.gstatic\.com|ai\.google\.dev|ai\.studio|gemma\.ai|deepmind\.com|stitch\.withgoogle\.com|'
+            r'(?:alkalicore-pa|(?:webchannel-)?alkalimakersuite-pa|geminiweb-pa|appsgenaiserver-pa|aicode)\.clients6?\.google\.com|'
+            r'(?:antigravity(?:-pa)?|cloudaicompanion|(?:daily-)?cloudcode-pa|notebooklm(?:-pa)?|labstailwind\.pa|appsgenaiserver-pa|generativelanguage|geller-pa|proactivebackend-pa|robinfrontend-pa|aisandbox-pa|aicode|aida)\.googleapis\.com'),
+        'openai': (r'(?:openai|chatgpt|chat|sora|searchgpt|oaistatic|oaistatsig|oaiusercontent|openaimerge)\.com|openai\.org|chatgpt\.site|'
+                   r'chatgpt\.livekit\.cloud|openai\.com\.cdn\.cloudflare\.net|(?:openaiapi-site|production-openaicom-storage)\.azureedge\.net|'
+                   r'openaicom\.imgix\.net|openai(?:assets|comproduction[a-z0-9]+)\.blob\.core\.windows\.net|openaicom-api-[a-z0-9-]+\.z01\.azurefd\.net'),
+    }
+    required = {'google-deepmind': {'gemini.google.com', 'antigravity.google', 'notebooklm.google.com'},
+                'openai': {'openai.com', 'chatgpt.com', 'oaistatic.com'}}
+    output = []
+    for name, expression in filters.items():
+        selected = []
+        for row in entries(fetch(f'{UPSTREAM}/{name}')):
+            fields = row.partition('#')[0].split()
+            if len(fields) != 1 or fields[0].startswith(('regexp:', 'include:')):
+                continue
+            token = fields[0].lower()
+            host = token.removeprefix('full:').removeprefix('domain:')
+            if not pattern.fullmatch(host) or not re.fullmatch(expression, host):
+                continue
+            kind = 'DOMAIN' if token.startswith('full:') or host.endswith(('.azureedge.net', '.azurefd.net', '.windows.net', '.imgix.net')) else 'DOMAIN-SUFFIX'
+            selected.append((kind, host))
+        if not required[name].issubset({host for _, host in selected}) or not (12 <= len(selected) <= 120):
+            raise ValueError(f'{name}: unexpected AI source coverage')
+        report(f'v2fly `{name}` 通过筛选 {len(selected)} 条。')
+        output.extend(selected)
+    return output
+
+
+def paypal_rules():
+    reviewed = {'paypal.com', 'paypal.me', 'paypalobjects.com', 'paypal-dynamic.com', 'paypal-mktg.com',
+                'paypal.com.cn', 'paypal.com.hk', 'paypal.com.sg', 'paypal.jp', 'paypal.hk', 'paypal.ca',
+                'paypal.us', 'paypalhere.com', 'paypal-community.com', 'paypalinc.com', 'paypalcorp.com'}
+    upstream = {row.split()[0] for row in entries(fetch(f'{UPSTREAM}/paypal'))}
+    if not {'paypal.com', 'paypalobjects.com', 'paypal.me'}.issubset(upstream):
+        raise ValueError('Incomplete PayPal source')
+    return suffixes((reviewed & upstream) | {'paypal-mktg.com'})
+
+
 def domains(name):
     hosts = set()
     for row in entries(fetch(f'{UPSTREAM}/{name}')):
@@ -140,21 +183,24 @@ def public_rules(url):
     return rules
 
 
-def routing_order(stream, global_rules, ai, games, downloads, google, microsoft, spotify):
+def routing_order(stream, global_rules, ai, games, downloads, google, microsoft, spotify, paypal):
     speed = counted(fetch(f'{SUKKA}/domainset/speedtest.conf'), '# Size: ')
     speed_rules = [('DOMAIN-SUFFIX' if row.startswith('.') else 'DOMAIN', row.lstrip('.')) for row in speed]
     return [
         ('Apple/DIRECT', public_rules(APPLE)),
-        ('DIRECT', downloads),
-        ('Gobal', suffixes(['duckduckgo.com', 'duck.com'])),
+        ('DIRECT', suffixes('alipay.com alipay.cn alipayobjects.com tenpay.com pay.weixin.qq.com unionpay.com chinaunionpay.com 95516.com ccb.com abcchina.com abcchina.com.cn'.split())),
+        ('PayPal', paypal),
+        ('Google', [('DOMAIN', 'pay.google.com'), ('DOMAIN', 'payments.google.com')]),
+        ('FINAL', suffixes(['stripe.com', 'stripe.network', 'stripecdn.com'])),
         ('1Password', host_rules((ROOT.parent / '1Password.list').read_text())),
         ('Github/日本', [('DOMAIN', 'api.github.com')]),
         ('OpenAI/日本', ai),
+        ('DIRECT', downloads),
+        ('Gobal', suffixes(['duckduckgo.com', 'duck.com'])),
         ('Github/日本', suffixes('github.com githubusercontent.com githubassets.com github.io github.dev github.blog github.media githubapp.com githubstatus.com ghcr.io git.io dependabot.com github.community githubpreview.dev'.split())),
         ('Steam', games),
         ('Pikpak', suffixes('mypikpak.com mypikpak.net pikpak.com pikpak.net pikpak.me pikpak.io pikpakdrive.com'.split())),
         ('SpeedTest', speed_rules),
-        ('PayPal', public_rules(f'{RABBIT}/PayPal.list')),
         ('Netflix', suffixes(['netflix.ca', 'nflxsearch.net', 'netflix.com.edgesuite.net']) + public_rules(f'{RABBIT}/Netflix.list')),
         ('Spotify', spotify),
         ('Telegram', public_rules(f'{SUKKA}/non_ip/telegram.conf')),

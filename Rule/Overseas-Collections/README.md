@@ -4,8 +4,8 @@
 
 每天由 GitHub Actions 下载并校验，计划时间为北京时间 04:37，实际启动可能延迟。工作流摘要列出各表新增、删除及代表域名首条命中情况。手动运行可在修改清单后立即同步。脚本仅在本仓库的 Actions 环境将生成文件加入发布步骤，所有变更一次提交。
 
-1. Apple 聚合优先。`dist/steam-download.list` 走 DIRECT，先于游戏，客户端保留核心下载域名作为本地备用。`game-downloads.list` 为人工审核的基础项，另根据 [Sukka 下载表](https://ruleset.skk.moe/List/domainset/download.conf) 与 [v2fly Steam](https://github.com/v2fly/domain-list-community/blob/master/data/steam) 筛选具体下载主机。
-2. DuckDuckGo、1Password、GitHub API、AI、GitHub、游戏及其他专用应用优先于通用规则。Gemini、Copilot 进 AI，`fast.com` 进测速。Netflix、Spotify、Telegram 在 Google 和 Microsoft 之前。
+1. 局域网和 Apple 优先，然后匹配支付、1Password、GitHub API 和 AI，再处理广告选项、Steam 下载、DuckDuckGo、GitHub 和游戏。`dist/paypal.list` 从 [v2fly PayPal](https://github.com/v2fly/domain-list-community/blob/master/data/paypal) 筛选已核对的服务域名，并保留原有营销域名。国内支付核心域名按直连处理。Google Pay 留在 Google，Stripe 仍按 FINAL 组选择。域名分流不验证商家或网站身份。
+2. `dist/steam-download.list` 走 DIRECT，先于游戏，客户端保留核心下载域名作为本地备用。`game-downloads.list` 为人工审核的基础项，另根据 [Sukka 下载表](https://ruleset.skk.moe/List/domainset/download.conf) 与 [v2fly Steam](https://github.com/v2fly/domain-list-community/blob/master/data/steam) 筛选具体下载主机。Gemini、Copilot 进 AI，`fast.com` 进测速。Netflix、Spotify、Telegram 在 Google 和 Microsoft 之前。
 3. Google 包含 YouTube、YouTube Music、视频、短链和缩略图。`dist/spotify.list` 与 `dist/google.list` 包含域名和应用标识。来源为 [v2fly](https://github.com/v2fly/domain-list-community/tree/master/data) 及手动补充。`dist/microsoft.list` 使用 v2fly 与 [Sukka Microsoft](https://ruleset.skk.moe/List/non_ip/microsoft.conf)，排除整段共享 CDN。专用组之后再依次匹配国内媒体、国际媒体和 Gobal。具体筛选逻辑见 `services.py`，许可见 `LICENSE` 与 `LICENSE-v2fly`。
 4. `services.py` 的 `routing_order` 只模拟公开域名顺序，使用已发布的 Apple、本仓库的 1Password 及专用应用规则。`sync.py` 检查首条匹配策略。不读取私人配置，不模拟 IP、应用进程、模块、通配符、DNS 或实际出口。
 
@@ -30,7 +30,9 @@ RULE-SET,https://raw.githubusercontent.com/SHHBEST/surge/main/Rule/Overseas-Coll
 
 ## 海外 AI
 
-`dist/ai.list` 由 [Sukka AIGC](https://ruleset.skk.moe/List/non_ip/ai.conf) 的原始快照与 `custom-ai.list` 生成。只提取精确域名和后缀，并保留 `api.github.com` 给 GitHub 规则；不使用共享 IP、通用 `google.com` / `microsoft.com` 或宽泛关键词。覆盖 ChatGPT、Claude、Gemini、Grok、Perplexity、Copilot、Cursor、Windsurf、Mistral、Hugging Face 等；不能保证所有 AI 网站及其共享登录或 CDN 域名均被覆盖。建议放在 Google、Microsoft、海外通用之前。
+`dist/ai.list` 由 [Sukka AIGC](https://ruleset.skk.moe/List/non_ip/ai.conf)、[v2fly Google DeepMind](https://github.com/v2fly/domain-list-community/blob/master/data/google-deepmind)、[v2fly OpenAI](https://github.com/v2fly/domain-list-community/blob/master/data/openai) 和 `custom-ai.list` 每日生成。只导出精确域名和后缀，保留 `api.github.com` 给 Github。v2fly 按服务名筛选，跳过标记为广告和遥测的条目、正则和共享语音中继。新增专用主机可直接编辑 `custom-ai.list`，提交后等下次定时运行或手动运行工作流。
+
+优先覆盖 ChatGPT、Codex、Gemini、Antigravity、NotebookLM、Flow、AI Studio 和 Workspace 的独立 AI 接口。另有 Claude、Grok、Perplexity、Copilot、Cursor、Windsurf、Mistral 等。参考 [OpenAI 网络说明](https://help.openai.com/en/articles/9247338)、[Google AI Pro](https://support.google.com/googleone/answer/14534406) 及 [Antigravity 网络说明](https://antigravity.google/docs/enterprise/)。企业文档列出的部分 AI 端点不一定被个人订阅使用。共享登录、Google 存储下载、支付和第三方 CDN 不整站并入 AI。域名规则不能区分同一 HTTPS 主机上的不同功能。
 
 发布前模拟 Apple 直连、GitHub API、海外 AI、游戏、国际媒体、Gobal 与后续规则的优先级。覆盖常用应用、重叠域名和未知域名。模拟不上传个人配置，也不测设备匹配、真实 DNS 或节点可用性。
 

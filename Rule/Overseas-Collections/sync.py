@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from games import build_games
-from services import download_rules, entries, light_ads, report, routing_order, service_rules, spotify_rules
+from services import ai_sources, download_rules, entries, light_ads, paypal_rules, report, routing_order, service_rules, spotify_rules
 
 
 ROOT = Path(__file__).resolve().parent
@@ -29,6 +30,30 @@ def matches(host, rules):
 
 def verify_routing(order):
     cases = {
+        'pay.apple.com': 'Apple/DIRECT',
+        'openapi.alipay.com': 'DIRECT',
+        'pay.weixin.qq.com': 'DIRECT',
+        'www.tenpay.com': 'DIRECT',
+        'www.unionpay.com': 'DIRECT',
+        'www.95516.com': 'DIRECT',
+        'www.ccb.com': 'DIRECT',
+        'www.abcchina.com': 'DIRECT',
+        'www.paypalobjects.com': 'PayPal',
+        'api-m.paypal.com': 'PayPal',
+        'paypal.example.invalid': 'NEXT',
+        'payments.google.com': 'Google',
+        'pay.google.com': 'Google',
+        'checkout.stripe.com': 'FINAL',
+        'js.stripe.com': 'FINAL',
+        'www.google.com': 'Google',
+        'oauth2.googleapis.com': 'Google',
+        'storage.googleapis.com': 'Google',
+        'mail.google.com': 'Google',
+        'drive.google.com': 'Google',
+        'docs.google.com': 'Google',
+        'one.google.com': 'Google',
+        'www.gstatic.com': 'Google',
+        'humb.apple.com': 'Apple/DIRECT',
         'www.youtube.com': 'Google',
         'music.youtube.com': 'Google',
         'm.youtube.com': 'Google',
@@ -129,6 +154,25 @@ def verify_routing(order):
         'chat.deepseek.com': 'NEXT',
         'routing-regression.invalid': 'NEXT',
     }
+    ai_hosts = '''
+        desktop.chat.openai.com ios.chat.openai.com auth.openai.com ws.chatgpt.com chatgpt.com api.openai.com
+        platform.openai.com developers.openai.com cdn.oaistatic.com files.oaiusercontent.com oaistatsig.com
+        cdn.openaimerge.com chatgpt.livekit.cloud openaiassets.blob.core.windows.net openaiapi-site.azureedge.net
+        antigravity.google antigravity.google.com www.antigravity.google antigravity-pa.googleapis.com
+        antigravity.googleapis.com antigravity.static.usercontent.goog antigravity-unleash.goog
+        antigravity-hub-auto-updater-974169037036.us-central1.run.app
+        antigravity-cli-auto-updater-974169037036.us-central1.run.app
+        cloudcode-pa.googleapis.com daily-cloudcode-pa.googleapis.com daily-cloudcode-pa.sandbox.googleapis.com
+        cloudaicompanion.googleapis.com businessaicode.googleapis.com aiplatform.googleapis.com
+        gemini.google.com gemini.gstatic.com geminiweb-pa.clients6.google.com geminiweb-pa.clients.google.com
+        appsgenaiserver-pa.googleapis.com appsgenaiserver-pa.clients6.google.com aistudio.google.com ai.google.dev
+        alkalimakersuite-pa.clients6.google.com webchannel-alkalimakersuite-pa.clients6.google.com
+        notebooklm.google.com notebooklm.googleapis.com notebooklm-pa.googleapis.com labstailwind.pa.googleapis.com
+        jules.google.com jules.googleapis.com flow.google labs.google aisandbox-pa.googleapis.com stitch.withgoogle.com
+        opal.google colab.research.google.com api.anthropic.com claude.ai claude.app claudeusercontent.com
+        api2.cursor.sh api.cursorapi.com grok.x.com copilot.cloud.microsoft chat.mistral.ai
+    '''.split()
+    cases.update(dict.fromkeys(ai_hosts, 'OpenAI/日本'))
     overlaps = 0
     for host, expected in cases.items():
         policies = [policy for policy, rules in order if matches(host, rules)]
@@ -178,9 +222,18 @@ def build_ai(upstream):
         if kind not in {'DOMAIN', 'DOMAIN-SUFFIX'} or not DOMAIN.fullmatch(value) or '.' not in value:
             raise ValueError(f'Invalid custom AI rule: {line}')
         custom.append((kind, value.lower()))
-    rules = list(dict.fromkeys((kind, value) for kind, value in custom + upstream
+    rules = list(dict.fromkeys((kind, value) for kind, value in custom + upstream + ai_sources(DOMAIN)
                               if kind in {'DOMAIN', 'DOMAIN-SUFFIX'} and value not in {
                                   'api.github.com', '7h15.rul353t.1s.m4d3.by.sukk4w.skk.moe'}))
+    protected = ('google.com', 'googleapis.com', 'gstatic.com', 'googleusercontent.com', 'google', 'goog',
+                 'run.app', 'storage.googleapis.com', 'accounts.google.com', 'oauth2.googleapis.com', 'github.com',
+                 'livekit.cloud', 'turn.livekit.cloud', 'host.livekit.cloud', 'cloudflare.com', 'challenges.cloudflare.com',
+                 'stripe.com', 'workos.com', 'auth0.com', 'sentry.io', 'azure.com', 'azureedge.net', 'windows.net',
+                 'paypal.com', 'apple.com', 'microsoft.com', 'youtube.com', 'googlevideo.com', 'api.github.com')
+    if any(matches(host, rules) for host in protected) or any('.' not in host for _, host in rules):
+        raise ValueError('AI list captures a shared, financial or unrelated service')
+    suffixes = {host for kind, host in rules if kind == 'DOMAIN-SUFFIX'}
+    rules = [(kind, host) for kind, host in rules if kind != 'DOMAIN' or host not in suffixes]
     if not 65 <= len(rules) <= 2000:
         raise ValueError(f'AI: unexpected output count ({len(rules)})')
     return rules
@@ -210,9 +263,10 @@ def sync(cache, game_cache=None):
     downloads = download_rules(DOMAIN)
     google, microsoft = service_rules(DOMAIN)
     spotify = spotify_rules(DOMAIN)
-    order = routing_order(parsed['stream'], parsed['global'], ai, games, downloads, google, microsoft, spotify)
+    paypal = paypal_rules()
+    order = routing_order(parsed['stream'], parsed['global'], ai, games, downloads, google, microsoft, spotify, paypal)
     verify_routing(order)
-    outputs = {'steam-download': downloads, 'google': google, 'microsoft': microsoft, 'spotify': spotify}
+    outputs = {'steam-download': downloads, 'google': google, 'microsoft': microsoft, 'spotify': spotify, 'paypal': paypal}
     try:
         outputs['ads-light'] = light_ads(DOMAIN)
     except (ValueError, subprocess.SubprocessError) as error:
@@ -224,8 +278,9 @@ def sync(cache, game_cache=None):
                   if name == 'ads-light' else '# SukkaW/Surge and v2fly/domain-list-community. See ../README.md and ../services.py.\n')
         data = header + ''.join(f'{kind},{host}\n' for kind, host in rows)
         candidates.append((ROOT / f'dist/{name}.list', data.encode(), len(rows)))
-    ai_lines = ['# Surge: overseas AI domains (2026-12-02 edition)',
-                '# Generated from SukkaW/Surge and custom-ai.list; do not edit.',
+    ai_lines = ['# Surge 海外 AI 专用域名，交给 OpenAI 策略组。',
+                '# GitHub Actions 自动生成，手动修改请编辑 custom-ai.list。',
+                '# v2fly/domain-list-community: data/google-deepmind and data/openai (see ../LICENSE-v2fly).',
                 '# Source: https://ruleset.skk.moe/List/non_ip/ai.conf',
                 '# AGPL-3.0; see ../LICENSE and ../sources/ai.conf.',
                 *[f'{kind},{value}' for kind, value in ai]]
@@ -245,7 +300,12 @@ def sync(cache, game_cache=None):
                 before_size = len(before)
         else:
             before_size = len(before)
-        if not after or (before and not 0.70 * before_size <= len(after) <= 1.45 * before_size):
+        migrating_ai = (destination.name == 'ai.list' and before and hashlib.sha256(destination.read_bytes()).hexdigest()
+                        == '14b54949867ff4510f9a14c89dd7ebf341d8f66c1c9e30fbf145e32739a6a108')
+        if migrating_ai:
+            if not 155 <= len(after) <= 210 or any(not matches(row.split(',')[1], ai) for row in before):
+                raise ValueError('AI migration lost previous coverage or has unexpected size')
+        elif not after or (before and not 0.70 * before_size <= len(after) <= 1.45 * before_size):
             raise ValueError(f'{destination.name}: unexpected size change')
         report(f'`{destination.name}` 共 {count} 条，新增 {len(after - before)} 条，移除 {len(before - after)} 条。')
     for destination, data, count in candidates:
