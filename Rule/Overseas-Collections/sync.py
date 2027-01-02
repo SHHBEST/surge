@@ -16,6 +16,8 @@ SOURCES = {
     'stream': ('Stream Services: All', 230, ('youtube.com', 'disneyplus.com', 'twitch.tv', 'tiktok.com', 'spotify.com', 'netflix.com')),
     'global': ('General Global Services', 950, ('x.com', 'reddit.com', 'instagram.com', 'facebook.com', 'discord.com', 'github.com')),
     'ai': ('AIGC Domains', 40, ('chatgpt.com', 'claude.ai', 'gemini.google.com', 'perplexity.ai', 'grok.com')),
+    'domestic': ('Domestic Domains', 500, ('baidu.com', 'taobao.com', 'qq.com', 'jd.com', 'bilibili.com')),
+    'direct': ('Direct Rules', 120, ('lan', 'local', 'router')),
 }
 DOMAIN = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*', re.I | re.ASCII)
 KEYWORD = re.compile(r'[a-z0-9._-]+', re.I | re.ASCII)
@@ -171,6 +173,7 @@ def verify_routing(order):
         jules.google.com jules.googleapis.com flow.google labs.google aisandbox-pa.googleapis.com stitch.withgoogle.com
         opal.google colab.research.google.com api.anthropic.com claude.ai claude.app claudeusercontent.com
         api2.cursor.sh api.cursorapi.com grok.x.com copilot.cloud.microsoft chat.mistral.ai
+        hatch.metaaivm.com api.muse.ai
     '''.split()
     cases.update(dict.fromkeys(ai_hosts, 'OpenAI/日本'))
     overlaps = 0
@@ -202,7 +205,7 @@ def verify(name, data):
             rules.append((kind, value))
             continue
         pattern = DOMAIN if kind in {'DOMAIN', 'DOMAIN-SUFFIX'} else KEYWORD if kind == 'DOMAIN-KEYWORD' else OTHER
-        if kind not in {'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'USER-AGENT', 'PROCESS-NAME'} or not pattern.fullmatch(value):
+        if kind not in {'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-WILDCARD', 'USER-AGENT', 'PROCESS-NAME'} or not pattern.fullmatch(value):
             raise ValueError(f'{name}:{number}: rule is not a supported Surge entry')
         rules.append((kind, value.lower()))
     if not minimum <= len(rules) <= 8000 or int(count_header[1]) != len(rules):
@@ -261,7 +264,8 @@ def sync(cache, game_cache=None):
         for name in SOURCES:
             temp = Path(directory) / f'{name}.conf'
             if cache is None:
-                subprocess.run(['curl', '--fail', '--silent', '--show-error', '--proto', '=https', '--retry', '2',
+                subprocess.run(['curl', '--fail', '--silent', '--show-error', '--proto', '=https',
+                                '--retry', '4', '--retry-delay', '5', '--retry-max-time', '60',
                                 '--connect-timeout', '10', '--max-time', '30', '--max-filesize', '1000000',
                                 '-o', str(temp), f'{BASE}/{name}.conf'], check=True)
             data = (cache / temp.name if cache else temp).read_bytes()
@@ -312,6 +316,8 @@ def sync(cache, game_cache=None):
         'paypal': paypal,
         'stream': parsed['stream'],
         'global': parsed['global'],
+        'domestic': parsed['domestic'],
+        'direct': parsed['direct'],
     }
     if 'ads-light' in outputs:
         split_inputs['ads-light'] = outputs['ads-light']
